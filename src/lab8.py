@@ -1,35 +1,23 @@
-import psycopg2
 import os
+import psycopg2
 
-# --- DANGER ZONE ---
-# PASSWORD stored in plain text. This is not secure.
-# In a real-world application, use environment variables
-# or a secret management service.
-# For this lab, you can set an environment variable:
-# export DB_PASSWORD='your_password'
-# --- /DANGER ZONE ---
-
-# --- STUDENT TODO: ---
-# 1. Replace 'your_database' with the name of your database
-# 2. Replace 'your_user' with your database username (often 'postgres')
-# 3. Replace 'your_password' with your database password
-# 4. Replace 'your_host' with your database host (usually 'localhost')
-# 5. Replace 'your_port' with your database port (usually '5432' for PostgreSQL)
-
-DB_NAME = "your_database"
+DB_NAME = "airport"
 DB_USER = "postgres"
-DB_PASS = os.getenv("DB_PASSWORD", "your_password") # Fallback to insecure default
+DB_PASS = os.getenv("DB_PASSWORD", "MyPassword")
 DB_HOST = "localhost"
 DB_PORT = "5432"
 
+
+def print_flights(cur, title):
+    print(f"\n--- {title} ---")
+    for row in cur.fetchall():
+        print(f"ID: {row[0]}, Рейс: {row[1]}, Звідки: {row[2]}, "
+              f"Куди: {row[3]}, Виліт: {row[4]}")
+
+
 def main():
-    """
-    Main function to connect to the database and perform operations.
-    Students should modify this function to complete their lab assignments.
-    """
-    conn = None  # Initialize conn to None
+    conn = None
     try:
-        # Establish the connection
         conn = psycopg2.connect(
             database=DB_NAME,
             user=DB_USER,
@@ -40,76 +28,82 @@ def main():
         print("Database connected successfully")
         cur = conn.cursor()
 
-        # --- STUDENT TODO: Task 3 - Create Table ---
-        # Write your SQL query to create a table.
-        # Example for 'students' table:
-        # create_table_query = """
-        # CREATE TABLE IF NOT EXISTS students (
-        #     id SERIAL PRIMARY KEY,
-        #     name VARCHAR(100) NOT NULL,
-        #     age INTEGER,
-        #     admission_date DATE
-        # );
-        # """
-        # cur.execute(create_table_query)
-        # conn.commit()
-        # print("Table 'students' created successfully.")
+        cur.execute("DROP TABLE IF EXISTS flights;")
+        cur.execute("""
+            CREATE TABLE flights (
+                id SERIAL PRIMARY KEY,
+                flight_number VARCHAR(10) NOT NULL,
+                departure_city VARCHAR(100) NOT NULL,
+                destination_city VARCHAR(100) NOT NULL,
+                departure_time TIMESTAMP NOT NULL
+            );
+        """)
+        conn.commit()
+        print("Table 'flights' created successfully.")
 
-        # --- STUDENT TODO: Task 4 - Insert Data ---
-        # Write your SQL query to insert data.
-        # Use executemany for multiple inserts.
-        # Example for 'students' table:
-        # insert_query = "INSERT INTO students (name, age, admission_date) VALUES (%s, %s, %s);"
-        # student_data = [
-        #     ('John Doe', 20, '2023-09-01'),
-        #     ('Jane Smith', 22, '2022-09-01'),
-        #     ('Alice Johnson', 19, '2024-09-01'),
-        #     ('Bob Williams', 21, '2023-09-01'),
-        #     ('Anna Brown', 20, '2022-09-01')
-        # ]
-        # cur.executemany(insert_query, student_data)
-        # conn.commit()
-        # print(f"{cur.rowcount} records inserted successfully.")
+        insert_query = """
+            INSERT INTO flights
+            (flight_number, departure_city, destination_city, departure_time)
+            VALUES (%s, %s, %s, %s);
+        """
+        flights = [
+            ("PS101", "Kyiv", "Warsaw", "2026-12-10 08:30"),
+            ("PS202", "Kyiv", "London", "2026-12-10 12:15"),
+            ("FR303", "Lviv", "Berlin", "2026-12-11 06:45"),
+            ("W6404", "Odesa", "Vienna", "2026-12-11 14:20"),
+            ("LH505", "Kyiv", "Frankfurt", "2026-12-12 19:00"),
+            ("PS606", "Lviv", "Warsaw", "2026-12-12 21:10"),
+        ]
+        cur.executemany(insert_query, flights)
+        conn.commit()
+        print(f"{cur.rowcount} records inserted successfully.")
 
-        # --- STUDENT TODO: Task 5 - Update Data ---
-        # Write your SQL query to update data.
-        # Example for 'students' table:
-        # update_query = "UPDATE students SET age = 21 WHERE name = 'John Doe';"
-        # cur.execute(update_query)
-        # conn.commit()
-        # print(f"{cur.rowcount} record(s) updated successfully.")
+        cur.execute(
+            "UPDATE flights SET departure_time = %s WHERE flight_number = %s;",
+            ("2026-12-10 09:30", "PS101")
+        )
+        conn.commit()
+        print(f"{cur.rowcount} record(s) updated successfully.")
 
-        # --- STUDENT TODO: Task 6 - Delete Data ---
-        # Write your SQL query to delete data.
-        # Example for 'students' table:
-        # delete_query = "DELETE FROM students WHERE name = 'Jane Smith';"
-        # cur.execute(delete_query)
-        # conn.commit()
-        # print(f"{cur.rowcount} record(s) deleted successfully.")
+        cur.execute("DELETE FROM flights WHERE departure_city = %s;", ("Odesa",))
+        conn.commit()
+        print(f"{cur.rowcount} record(s) deleted successfully.")
 
-        # --- STUDENT TODO: Task 7 - Select Data ---
-        # Write your SQL query to select data.
-        # Fetch and print the results.
-        # Example for 'students' table:
-        # select_query = "SELECT * FROM students ORDER BY age DESC;"
-        # cur.execute(select_query)
-        # records = cur.fetchall()
-        # print("\n--- Student Records ---")
-        # for record in records:
-        #     print(f"ID: {record[0]}, Name: {record[1]}, Age: {record[2]}, Admission Date: {record[3]}")
-        # print("-----------------------\n")
+        cur.execute("SELECT * FROM flights;")
+        print_flights(cur, "Усі рейси")
 
-        # Remember to close the cursor
+        cur.execute(
+            "SELECT * FROM flights WHERE destination_city = %s;",
+            ("Warsaw",)
+        )
+        print_flights(cur, "Рейси до Warsaw")
+
+        cur.execute(
+            "SELECT * FROM flights WHERE departure_city = %s "
+            "ORDER BY departure_time;",
+            ("Kyiv",)
+        )
+        print_flights(cur, "Рейси з Kyiv за часом вильоту")
+
+        cur.execute("SELECT * FROM flights ORDER BY departure_time DESC;")
+        print_flights(cur, "Усі рейси від пізніших до ранніх")
+
         cur.close()
 
+    except UnicodeDecodeError as error:
+        print("Справжня помилка:", error.object.decode("cp1251"))
+
     except (Exception, psycopg2.DatabaseError) as error:
-        print(f"Error while connecting to PostgreSQL: {error}")
+        print(f"Error while working with PostgreSQL: {error}")
+
+    except (Exception, psycopg2.DatabaseError) as error:
+        print(f"Error while working with PostgreSQL: {error}")
 
     finally:
-        # Ensure the connection is closed
         if conn is not None:
             conn.close()
-            print("Database connection closed.")
+            print("\nDatabase connection closed.")
+
 
 if __name__ == "__main__":
     main()
